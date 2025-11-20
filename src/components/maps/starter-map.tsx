@@ -1,6 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import { useEffect } from "react";
+import Grass from "../scenes/environment/Grass";
 
 export const StarterMap = () => {
   const map = useGLTF("assets/models/starter-map.glb");
@@ -16,7 +17,8 @@ export const StarterMap = () => {
 
   return (
     <RigidBody type="fixed" colliders="trimesh">
-      <primitive object={map.scene} />;
+      {/* <primitive object={map.scene} />; */}
+       <Grass scale={0.2} />
     </RigidBody>
   );
 };

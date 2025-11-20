@@ -2,14 +2,13 @@
 // Based on https://codepen.io/al-ro/pen/jJJygQ by al-ro, rewritten in react-three-fiber and typed for TypeScript
 
 import * as THREE from "three";
-import React, { useMemo, useRef } from "react";
-import SimplexNoise from "simplex-noise";
+import React, { useEffect, useMemo, useRef } from "react";
+import {createNoise2D} from "simplex-noise";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { Geometry } from "three/examples/jsm/deprecated/Geometry";
 
 // These have been taken from "Realistic real-time grass rendering" by Eddie Lee, 2010
-import bladeDiffuse from "./resources/blade_diffuse.jpg";
-import bladeAlpha from "./resources/blade_alpha.jpg";
+import bladeDiffuse from "/public/assets/images/blade_diffuse.jpg";
+import bladeAlpha from "/public/assets/images/blade_alpha.jpg";
 
 // Your custom material registers side effects & element name
 // If GrassMaterial is exported, import and extend; otherwise keep side-effect import.
@@ -23,12 +22,15 @@ import { extend } from "@react-three/fiber";
 // If you have the class, extend so <grassMaterial /> is recognized by R3F
 extend({ GrassMaterial });
 
+
+import { Object3DNode } from "@react-three/fiber";
+
 // Augment JSX so TS recognizes <grassMaterial .../> element props.
 // If your GrassMaterial has a specific class/type, use that instead of `any`.
 declare global {
   namespace JSX {
     interface IntrinsicElements {
-      grassMaterial: ReactThreeFiber.Object3DNode<any, any> & {
+      grassMaterial: Object3DNode<THREE.ShaderMaterial, typeof THREE.ShaderMaterial> & {
         map?: THREE.Texture;
         alphaMap?: THREE.Texture;
         toneMapped?: boolean;
@@ -37,7 +39,9 @@ declare global {
   }
 }
 
-const simplex = new SimplexNoise(Math.random);
+const simplex = createNoise2D(Math.random);
+console.log(simplex);
+
 
 // ---- Props & helpers ----
 
@@ -72,7 +76,7 @@ export default function Grass({
   const { bW, bH, joints } = options;
 
   // If you imported GrassMaterial class above:
-  const materialRef = useRef<GrassMaterial | null>(null);
+  const materialRef = useRef<THREE.ShaderMaterial | null>(null);
   // If you're using side-effect registration only, use: const materialRef = useRef<any>(null);
 
   const [texture, alphaMap] = useLoader(THREE.TextureLoader, [bladeDiffuse, bladeAlpha]);
@@ -82,30 +86,24 @@ export default function Grass({
     [instances, width]
   );
 
-  const baseGeom = useMemo<THREE.PlaneGeometry>(() => {
-    // Note: PlaneBufferGeometry was merged into PlaneGeometry in newer three versions; still fine to use PlaneGeometry.
-    const g = new THREE.PlaneGeometry(bW, bH, 1, joints);
-    g.translate(0, bH / 2, 0);
-    return g;
-  }, [bW, bH, joints]);
+ const baseGeom = useMemo(
+  () => new THREE.PlaneGeometry(bW, bH, 1, 2).translate(0, bH / 2, 0), // joints -> 2
+  [bW, bH]
+);
+// and pass instances = 15000..20000
 
-  const groundGeo = useMemo<THREE.BufferGeometry>(() => {
-    // Legacy Geometry API – type as any where necessary
-    const geo = new Geometry().fromBufferGeometry(
-      new THREE.PlaneGeometry(width, width, 32, 32)
-    ) as Geometry;
 
-    (geo as any).verticesNeedUpdate = true;
-    geo.lookAt(new THREE.Vector3(0, 1, 0));
+const groundGeo = useMemo(() => makeGround(width, 32), [width]);
 
-    for (let i = 0; i < geo.vertices.length; i++) {
-      const v = geo.vertices[i];
-      v.y = getYPosition(v.x, v.z);
-    }
+useEffect(() => {
+  if (!materialRef.current) return;
+  const m = materialRef.current;
+  m.alphaTest = 0.5;
+  m.transparent = false;
+  m.depthWrite = true;
+  m.side = THREE.FrontSide; // if acceptable visually
+}, []);
 
-    geo.computeVertexNormals();
-    return geo.toBufferGeometry();
-  }, [width]);
 
   useFrame((state) => {
     if (materialRef.current && (materialRef.current as any).uniforms?.time) {
@@ -119,11 +117,8 @@ export default function Grass({
     <group {...props}>
       <mesh>
         <instancedBufferGeometry
-          // @ts-expect-error: R3F attribute passthrough typing
           index={baseGeom.index}
-          // @ts-expect-error: R3F attribute passthrough typing
           attributes-position={baseGeom.attributes.position}
-          // @ts-expect-error: R3F attribute passthrough typing
           attributes-uv={baseGeom.attributes.uv}
         >
           <instancedBufferAttribute
@@ -146,7 +141,7 @@ export default function Grass({
             attach="attributes-halfRootAngleCos"
             args={[new Float32Array(attributeData.halfRootAngleCos), 1]}
           />
-        </instancedBufferGeometry>
+        </instancedBufferGeometry>wwwwww
 
         {/* If you imported GrassMaterial and extended, this tag works */}
         <grassMaterial ref={materialRef as any} map={texture} alphaMap={alphaMap} toneMapped={false} />
@@ -250,8 +245,26 @@ function multiplyQuaternions(q1: THREE.Vector4, q2: THREE.Vector4): THREE.Vector
 }
 
 function getYPosition(x: number, z: number): number {
-  let y = 2 * simplex.noise2D(x / 50, z / 50);
-  y += 4 * simplex.noise2D(x / 100, z / 100);
-  y += 0.2 * simplex.noise2D(x / 10, z / 10);
+  let y = 2 * simplex(x / 50, z / 50);
+  y += 4 * simplex(x / 100, z / 100);
+  y += 0.2 * simplex(x / 10, z / 10);
   return y;
+}
+
+// Make a ground plane in XZ, then displace Y using your noise fn
+function makeGround(width: number, segs = 32): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(width, width, segs, segs);
+  // PlaneGeometry lies in XY facing +Z; rotate so it lies in XZ
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = getYPosition(x, z); // your existing noise fn
+    pos.setY(i, y);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
 }

@@ -4,23 +4,23 @@ import { Pause, Plus, RefreshCw, Volume, Volume2 } from "lucide-react";
 import { playAudio } from "../../utils/audio";
 import { useGameStore } from "../../state/gameState";
 
-const audio = playAudio("/assets/audio/starter-audio.mp3", 0.1, true, true);
+// const audio = playAudio("/assets/audio/starter-audio.mp3", 0.1, true, true);
 
 export default function UI({ children }: { children: React.ReactNode }) {
   const [start, setStart] = useState(true);
-  const [isPlayAudio, setPlayAudio] = useState(false);
+  // const [isPlayAudio, setPlayAudio] = useState(false);
   const count = useGameStore((state) => state.count);
   const increaseCount = useGameStore((state) => state.increaseCount);
   const reset = useGameStore((state) => state.reset);
 
-  useEffect(() => {
-    if (isPlayAudio) {
-      audio.play();
-      // audio.volume = 0.1;
-    } else {
-      audio.pause();
-    }
-  }, [isPlayAudio]);
+  // useEffect(() => {
+  //   if (isPlayAudio) {
+  //     audio.play();
+  //     // audio.volume = 0.1;
+  //   } else {
+  //     audio.pause();
+  //   }
+  // }, [isPlayAudio]);
 
   if (start) {
     return (
@@ -53,9 +53,9 @@ export default function UI({ children }: { children: React.ReactNode }) {
             <button onClick={() => setStart(true)}>
               <Pause />
             </button>
-            <button onClick={() => setPlayAudio(!isPlayAudio)}>
+            {/* <button onClick={() => setPlayAudio(!isPlayAudio)}>
               {isPlayAudio ? <Volume2 /> : <Volume />}
-            </button>
+            </button> */}
           </div>
         </div>
       </div>
